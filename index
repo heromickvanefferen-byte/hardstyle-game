@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hardstyle Bass Saber</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; }
+        #ui { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: white; z-index: 10; }
+        button { padding: 20px 40px; font-size: 1.5rem; background: #ff4400; color: white; border: none; cursor: pointer; border-radius: 10px; }
+        #debug { position: absolute; bottom: 10px; left: 10px; color: #0f0; font-family: monospace; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <h1>BASS SABER</h1>
+        <p>Houd je telefoon stevig vast en zwaai op de kick!</p>
+        <button id="startBtn">START GAME</button>
+    </div>
+    <div id="debug">Motion: 0</div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        let scene, camera, renderer, cube;
+        let blocks = [];
+        let canHit = true;
+
+        // 1. Scene Setup
+        function initScene() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // Verlichting (Neon vibe)
+            const light = new THREE.PointLight(0xff4400, 10, 100);
+            light.position.set(0, 5, 5);
+            scene.add(light);
+            scene.add(new THREE.AmbientLight(0x202020));
+
+            camera.position.z = 5;
+            animate();
+        }
+
+        // 2. Blokjes genereren
+        function spawnBlock() {
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            const material = new THREE.MeshStandardMaterial({ color: 0xff4400, emissive: 0xff2200 });
+            const newBlock = new THREE.Mesh(geometry, material);
+            newBlock.position.set(0, 0, -20); // Start ver weg
+            scene.add(newBlock);
+            blocks.push(newBlock);
+        }
+
+        // 3. Motion Detection
+        function handleMotion(event) {
+            const acc = event.acceleration;
+            if (!acc) return;
+
+            const totalForce = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2);
+            document.getElementById('debug').innerText = `Force: ${totalForce.toFixed(2)}`;
+
+            // Als de zwaai hard genoeg is (drempelwaarde 15)
+            if (totalForce > 18 && canHit) {
+                registerHit();
+            }
+        }
+
+        function registerHit() {
+            canHit = false;
+            if (navigator.vibrate) navigator.vibrate(50); // Trillen
+            
+            // Check of er een blokje dichtbij is
+            blocks.forEach((block, index) => {
+                if (block.position.z > 2 && block.position.z < 6) {
+                    scene.remove(block);
+                    blocks.splice(index, 1);
+                    console.log("BOOM! Kick hit!");
+                }
+            });
+
+            setTimeout(() => { canHit = true; }, 150); // Anti-spam
+        }
+
+        // 4. Game Loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            blocks.forEach((block, index) => {
+                block.position.z += 0.2; // Snelheid van de blokken
+                if (block.position.z > 10) {
+                    scene.remove(block);
+                    blocks.splice(index, 1);
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // 5. Start Events
+        document.getElementById('startBtn').addEventListener('click', () => {
+            document.getElementById('ui').style.display = 'none';
+            
+            initScene();
+            
+            // Toestemming vragen voor sensoren (iOS)
+            if (typeof DeviceMotionEvent.requestPermission === 'function') {
+                DeviceMotionEvent.requestPermission().then(response => {
+                    if (response == 'granted') window.addEventListener('devicemotion', handleMotion);
+                });
+            } else {
+                window.addEventListener('devicemotion', handleMotion);
+            }
+
+            // Simpel ritme: elke 0.8 seconden een blokje (bijv. 150 BPM)
+            setInterval(spawnBlock, 800);
+        });
+    </script>
+</body>
+</html>
